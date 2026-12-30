@@ -35,6 +35,12 @@ A lightweight, **browser- and mobile-friendly** web application for tracking a *
 
 - **Format**: Pair vs. pair (2 players per team).
 - **Teams**: **Unconstrained team count** — supports `< 6`, `= 6`, or `> 6` teams.
+- **Auto-Generated Team Names**:
+  - Team names are derived automatically from the assigned players' names — **no manual team name typing needed**.
+  - Rule: take the **first 2 characters** of each member's name (first letter uppercase, second letter lowercase) and join with `&`.
+  - Example: **Alice** + **Bob** → **`Al&Bo`**.
+  - Partial/empty states: 1 player assigned → **`Al`**; 0 players assigned → **`Empty Team`**; single-letter name → **`A&Bo`**.
+  - Full member names (e.g., `Alice & Bob`) remain visible as subtle sub-labels so pairs are always unambiguous even if two players share the same 2-letter prefix.
 - **Rounds (Tab-Based)**:
   - Each round is represented as a **tab** (`R1`, `R2`, `R3`, …) plus a **`+ Add Round`** tab button.
   - **Unlimited rounds** can be added at any time.
@@ -50,7 +56,7 @@ A lightweight, **browser- and mobile-friendly** web application for tracking a *
 - **Team Member Changes (Score Inheritance)**:
   - Teams themselves are persistent entities (`teamId`).
   - Team members (players) assigned to a team can be changed **at any time**, including mid-tournament.
-  - Because all matches reference `teamId` (never `playerId`), **new team members automatically inherit all of that team's previous and future scores**.
+  - When a member changes (e.g., replacing Bob with Leo), the auto-derived team name updates immediately (`Al&Bo` → `Al&Le`), and because all matches reference `teamId` (never `playerId`), **new team members automatically inherit all of that team's previous and future scores**.
 - **Cumulative Results & Tie-Breaker Order**:
   - Total points = sum of all points earned across all completed matches in all rounds.
   - Confirmed tie-breaker order:
@@ -81,11 +87,11 @@ A lightweight, **browser- and mobile-friendly** web application for tracking a *
 | :--- | :--- | :--- |
 | FR-PT-1 | **Add Player**: Create a player by entering their name (trimmed, non-empty, press `Enter` to add quickly). Warn on duplicate names. | Must |
 | FR-PT-2 | **Edit / Delete Player**: Inline rename a player (auto-saves on blur/`Enter`); delete unassigned players (or confirm unassigning if currently on a team). | Must |
-| FR-PT-3 | **Add / Edit / Delete Teams (Unconstrained Count)**: Add **any number of teams** (`< 6`, `= 6`, or `> 6`). Each team has a name and optional color badge. Prevent deleting a team with recorded match history unless explicitly confirmed. | Must |
+| FR-PT-3 | **Add / Delete Teams (Unconstrained Count)**: Add **any number of teams** (`< 6`, `= 6`, or `> 6`). Each team has an auto-generated name from its members' first two initials (e.g., **`Al&Bo`**) and an optional color badge — no manual team naming required. Prevent deleting a team with recorded match history unless explicitly confirmed. | Must |
 | FR-PT-4 | **Preassign & Swap Team Members**: Assign **2 players per team** via quick dropdown/selector. Allow changing/swapping members **at any time** mid-tournament (auto-saves immediately). | Must |
-| FR-PT-5 | **Score Inheritance on Member Change**: Swapping a team's members keeps `teamId` intact so the new members automatically inherit all prior and future scores, wins, losses, and tie-breaker stats. | Must |
-| FR-PT-6 | **Prevent Duplicate Assignment**: Disable already-assigned players in other teams' dropdowns (or offer clean swap) so one player isn't accidentally on two teams at once. | Must |
-| FR-PT-7 | **Live Label Sync**: Renaming a player or team updates display labels immediately across all round tabs and Results. | Must |
+| FR-PT-5 | **Score Inheritance on Member Change**: Swapping a team's members keeps `teamId` intact so the new members automatically inherit all prior and future scores, wins, losses, and tie-breaker stats (and the auto-derived team name updates immediately, e.g., `Al&Bo` → `Al&Le`). | Must |
+| FR-PT-6 | **Prevent Duplicate Assignment**: Picking a player already on another team cleanly moves them to the new team (or disables duplicates) so one player isn't on two teams at once. | Must |
+| FR-PT-7 | **Live Label Sync**: Renaming a player or swapping team members updates the auto-generated `XX&YY` team names immediately across all round tabs and Results. | Must |
 
 ---
 
@@ -96,7 +102,7 @@ A lightweight, **browser- and mobile-friendly** web application for tracking a *
 | FR-SC-1 | **Round Tabs**: Display all rounds as clickable tabs (`R1`, `R2`, `R3`, …) with compact completion counts (e.g., `R1 12/15`, checkmark badge when complete), scrollable horizontally on mobile. | Must |
 | FR-SC-2 | **`+ Add Round` Tab Button**: Clicking **`+ Add Round`** creates the next round immediately, switches to its tab, and **prepopulates all unique pairs of teams** ($\frac{N(N-1)}{2}$ matches) in one click. Requires at least 2 teams. | Must |
 | FR-SC-3 | **Jump to Any Round Anytime**: Users can switch freely to any existing round tab (e.g., back to `R1` or forward to `R5`) to enter or update scores at any time. | Must |
-| FR-SC-4 | **Click Winning Team → Pick Score (2 Taps)**: Each match displays two big clickable team buttons side by side (`[ Team A ]  vs  [ Team B ]`). Clicking a team highlights it as selected and opens inline point chips **`3` | `2` | `1`** directly on/under that match. | Must |
+| FR-SC-4 | **Click Winning Team → Pick Score (2 Taps)**: Each match displays two big clickable team buttons side by side (`[ Al&Bo ]  vs  [ Ca&Da ]`). Clicking a team highlights it as selected and opens inline point chips **`3` | `2` | `1`** directly on/under that match. | Must |
 | FR-SC-5 | **Instant Auto-Save (No Save Button)**: Clicking **`3`**, **`2`**, or **`1`** immediately persists the outcome to Cloud Firestore (winner gets chosen points, loser automatically gets **`0`**) and closes the picker. **No Save / Submit button.** | Must |
 | FR-SC-6 | **Fast Edit & Clear**: For a completed match, the winning team shows its point badge (e.g., `+3`) and the losing team shows `0`. Clicking the winning team lets you change `3`/`2`/`1` or tap **`Clear`** to reset to pending; clicking the losing team switches the winner and opens `3`/`2`/`1` — all auto-saved instantly. | Must |
 | FR-SC-7 | **Compact Subtle Filters**: *(Should)* Optional pill filters above the match list: `All`, `Pending`, `Done`, plus a quick team dropdown to highlight/filter only one team's matches in that round. | Should |
@@ -108,17 +114,17 @@ A lightweight, **browser- and mobile-friendly** web application for tracking a *
 [ R1 (15/15 ✓) ]  [ R2 (4/15) ]  [ + Add Round ]
 
 ┌────────────────────────────────────────────────────┐
-│  [ Team Alpha (Alice & Bob) ]   vs   [ Team Beta ] │  ← Tap winning team
+│  [ Al&Bo (Alice & Bob) ]   vs   [ Ca&Da (Carol…) ] │  ← Tap winning team
 └────────────────────────────────────────────────────┘
 
-After tapping "Team Alpha":
+After tapping "Al&Bo":
 ┌────────────────────────────────────────────────────┐
-│  [ ★ Team Alpha ]  [ 3 ] [ 2 ] [ 1 ]   vs  Team B  │  ← Tap 3, 2, or 1 (auto-saves!)
+│  [ ★ Al&Bo ]  [ 3 ] [ 2 ] [ 1 ]      vs    Ca&Da   │  ← Tap 3, 2, or 1 (auto-saves!)
 └────────────────────────────────────────────────────┘
 
 After tapping "3" (auto-saved, no Save button):
 ┌────────────────────────────────────────────────────┐
-│  [ ✓ Team Alpha  +3 ]           vs   [ Team B  0 ] │  ← Click either side to edit / Clear
+│  [ ✓ Al&Bo  +3 ]             vs     [ Ca&Da  0 ]   │  ← Click either side to edit / Clear
 └────────────────────────────────────────────────────┘
 ```
 
@@ -176,7 +182,6 @@ tournaments/default
   │     └── updatedAt: timestamp
   │
   ├── teams/{teamId}                      // Any number of teams (no 6-team limit)
-  │     ├── name: string                  // e.g. "Team Alpha"
   │     ├── color: string                 // badge/accent color
   │     ├── playerIds: string[]           // 0..2 refs to players/{playerId} (editable anytime)
   │     ├── createdAt: timestamp
@@ -195,11 +200,12 @@ tournaments/default
 ```
 
 > **Why this schema fits all requirements cleanly:**
+> - **Auto-generated team names (`Al&Bo`)**: No stored duplicate `name` field to go stale — display name is computed live from the first 2 characters of each assigned player's name joined with `&`.
 > - **Prepopulated pairs with zero duplicates**: Deterministic `matchId` (`{minTeamId}__{maxTeamId}`) guarantees every pair exists at most once per round and makes simultaneous edits safe.
 > - **Unconstrained team count**: Works identically for 2, 4, 6, 8, or any number of teams.
 > - **Unlimited rounds**: Subcollection `rounds/{roundId}` never approaches Firestore's 1 MiB document size limit.
 > - **Instant 2-tap auto-save**: Tapping `3`/`2`/`1` updates a single match document (`winnerTeamId`, `winnerPoints`, `updatedAt`) with zero batching overhead.
-> - **Automatic score inheritance**: Matches reference `teamAId` / `teamBId` / `winnerTeamId` (never `playerId`). Swapping members in `teams/{teamId}.playerIds` preserves 100% of historical scores automatically.
+> - **Automatic score inheritance**: Matches reference `teamAId` / `teamBId` / `winnerTeamId` (never `playerId`). Swapping members in `teams/{teamId}.playerIds` updates the `XX&YY` label automatically while preserving 100% of historical scores.
 > - **Batch round creation**: Clicking `+ Add Round` creates the round doc and all $\binom{N}{2}$ prepopulated matches in a single atomic Firestore `writeBatch`.
 > - **Future-proof for Phase 2 Auth**: Everything under `tournaments/default/**` makes locking down writes with Google Sign-In a small change to `firestore.rules`.
 
@@ -266,6 +272,7 @@ tournaments/default
 | Topic | Decision |
 | :--- | :--- |
 | Team Count | **Unconstrained** — supports fewer than, equal to, or more than 6 teams |
+| Team Naming | **Auto-generated from member initials** — first 2 chars of each player joined by `&` (e.g., Alice & Bob → **`Al&Bo`**) |
 | Round Creation | **Tab-based** (`R1`, `R2`, …, `+ Add Round`) — 1 tap to add a new round |
 | Match Population | **Auto-prepopulated pairs of teams** ($\frac{N(N-1)}{2}$ matches) when a round tab is added |
 | Score Entry UX | **2 taps, zero Save button** — click winning team → tap `3`, `2`, or `1` → auto-saves immediately (loser gets `0`) |
