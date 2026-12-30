@@ -13,18 +13,17 @@
 
 ## 1. Overview & Goals
 
-A lightweight, **browser- and mobile-friendly** web application for tracking a **2v2 (pair vs. pair) playing-card tournament**. Organizers and players can manage a roster of players, preassign pairs into **any number of teams**, manually record match scores for any round number at any time, and view live cumulative standings persisted in Google Cloud / Firebase storage with minimal setup overhead.
+A lightweight, **browser- and mobile-friendly** web application for tracking a **2v2 (pair vs. pair) playing-card tournament** designed for **minimum typing and minimum clicks**. Players and teams are preassigned (with **any number of teams**). Adding a round via a **tab button** automatically prepopulates all team-pair matches; scoring a match takes **just 2 taps** (click winning team → pick `3`, `2`, or `1`) and **auto-saves immediately with no Save button**.
 
 ### Goals
-- Replace manual spreadsheets/paper scorecards with a fast, persistent web app that works smoothly on both desktop and mobile browsers.
-- Support **any number of teams** (no fixed 6-team limit — fewer or more than 6 teams are both supported).
-- Allow **preassigned players and teams**, with the flexibility to swap/update team members at any time while keeping the team's historical scores intact.
-- Allow **manual, ad-hoc score entry** for **any round number and any team at any time** (no auto-generated round-robin schedule).
+- Minimize typing and clicks during live play (2 taps per match, zero Save buttons, 1 tap to add a round).
+- Support **any number of teams** (no fixed 6-team constraint — fewer than, equal to, or more than 6 teams).
+- Prepopulate every unique pair of teams automatically when a new round tab is added.
+- Allow **preassigned players and teams**, with the flexibility to swap/update team members at any time while preserving the team's historical scores.
 - Enforce the exact scoring rule: **winning team receives 3, 2, or 1 points; losing team receives 0 points**.
-- Persist all players, teams, and scores in Google Cloud Firestore with real-time multi-device sync and minimal operational overhead.
+- Persist all players, teams, rounds, and scores automatically in **Google Cloud Firestore** with real-time multi-device sync and minimal operational overhead.
 
 ### Non-Goals (Out of Scope for v1)
-- Auto-generated round-robin pairing schedules (matches are recorded manually when played).
 - Google Sign-In / role-based authorization (planned for **Phase 2**; v1 launches with open link access).
 - Multiple separate tournaments / tournament archiving (v1 manages a **single active tournament** with a reset option).
 - In-app card gameplay, shuffling, or trick-taking rules enforcement.
@@ -35,19 +34,25 @@ A lightweight, **browser- and mobile-friendly** web application for tracking a *
 ## 2. Tournament Format & Scoring Rules
 
 - **Format**: Pair vs. pair (2 players per team).
-- **Teams**: **Flexible team count** — no hard minimum or maximum constraint of 6 teams (supports `< 6`, `= 6`, or `> 6` teams).
-- **Schedule**: **No auto-generated round-robin.** Players and teams are preassigned, and users manually enter results as games are played.
-- **Rounds**: **Unlimited & non-sequential entry.** At any time, the user can enter any positive round number (e.g., Round `1`, `2`, `3`, …, or jump back to edit/add a match in Round `1`) and log scores for any team.
-- **Match Scoring**:
-  - Winning team receives **3**, **2**, or **1** points.
-  - Losing team automatically receives **0** points.
-  - Users can record, edit, or delete any match entry at any time; cumulative standings recalculate immediately.
+- **Teams**: **Unconstrained team count** — supports `< 6`, `= 6`, or `> 6` teams.
+- **Rounds (Tab-Based)**:
+  - Each round is represented as a **tab** (`R1`, `R2`, `R3`, …) plus a **`+ Add Round`** tab button.
+  - **Unlimited rounds** can be added at any time.
+  - When a round is added, **all unique team-pair matches are automatically prepopulated**:
+    - Formula: $\frac{N \times (N - 1)}{2}$ matches for $N$ teams (e.g., 4 teams → 6 matches, 6 teams → 15 matches, 8 teams → 28 matches).
+    - Pairings are grouped cleanly so matches are easy to scan and tap on both desktop and mobile (using circle-method ordering so teams don't cluster in consecutive rows).
+    - If a new team is added *after* a round already exists, future rounds include it automatically; existing rounds show a lightweight one-click option (`+ Add missing pairings`) to append pairs for the new team without disturbing already-entered scores.
+- **Match Scoring (2 Taps, Auto-Save, No Save Button)**:
+  - Click/tap the **winning team** on any match row → inline quick-score picker (`3`, `2`, `1`) appears immediately.
+  - Click/tap **`3`**, **`2`**, or **`1`** → **instantly saved to Firestore** (losing team automatically receives **`0`**).
+  - Unplayed matches remain in `pending` state (excluded from wins/losses and contributing `0` to cumulative points).
+  - Clicking an already-scored match lets you update the points (`3` ↔ `2` ↔ `1`), flip the winner (click the other team), or clear back to pending (`×` / `Clear`) — all auto-saved immediately.
 - **Team Member Changes (Score Inheritance)**:
   - Teams themselves are persistent entities (`teamId`).
   - Team members (players) assigned to a team can be changed **at any time**, including mid-tournament.
-  - Because all scores are attached to the **team** (`teamId`) rather than individual players, **new team members automatically inherit all of that team's previous and future scores**.
+  - Because all matches reference `teamId` (never `playerId`), **new team members automatically inherit all of that team's previous and future scores**.
 - **Cumulative Results & Tie-Breaker Order**:
-  - Total points = sum of all points earned across all recorded matches in all rounds.
+  - Total points = sum of all points earned across all completed matches in all rounds.
   - Confirmed tie-breaker order:
     1. **Total Points** (descending)
     2. **3-point wins** (descending)
@@ -61,12 +66,12 @@ A lightweight, **browser- and mobile-friendly** web application for tracking a *
 
 ### 3.1 Navigation & Layout — Responsive Sidebar Menu
 - **Desktop**: Persistent left sidebar menu.
-- **Mobile / Tablet**: Collapsible hamburger drawer sidebar with large, touch-friendly tap targets.
+- **Mobile / Tablet**: Collapsible hamburger drawer sidebar with large, touch-friendly tap targets (`≥ 44px`).
 - Three primary sections:
   1. **Players & Teams** — Manage players, add/edit/remove teams (any count), and assign/swap team members.
-  2. **Score Entry** — Manually enter the round number and match score for any team at any time, and browse/edit/delete recorded scores.
-  3. **Results** — View each team's cumulative standings, tie-breaker stats, round-by-round breakdown, export, and tournament reset.
-- Compact footer status showing team count, total recorded matches, and Firestore sync state (`Saved` / `Saving…` / `Offline`).
+  2. **Rounds & Scores** — Round tabs (`R1`, `R2`, …, `+ Add Round`), prepopulated match pairs, 2-tap auto-save scoring.
+  3. **Results** — Cumulative leaderboard, tie-breaker stats, round-by-round breakdown, export, and tournament reset.
+- Subtle footer sync indicator (`Saved` / `Saving…` / `Offline`) plus team count & active round count.
 
 ---
 
@@ -74,28 +79,48 @@ A lightweight, **browser- and mobile-friendly** web application for tracking a *
 
 | ID | Requirement | Priority |
 | :--- | :--- | :--- |
-| FR-PT-1 | **Add Player**: Create a player by entering their name (trimmed, non-empty). Warn on duplicate names. | Must |
-| FR-PT-2 | **Edit / Delete Player**: Rename a player; delete unassigned players (or confirm unassigning if currently on a team). | Must |
-| FR-PT-3 | **Add / Edit / Delete Teams (Unconstrained Count)**: Create **any number of teams** (fewer than 6, equal to 6, or more than 6). Each team has a name and optional color badge. Prevent deleting a team that already has recorded match history (or require explicit confirmation with impact warning). | Must |
-| FR-PT-4 | **Preassign & Swap Team Members**: Assign **2 players per team** (allow assigning 1 or 2 flexibly during setup, with a clear badge if a team has fewer than 2 members). Allow changing/swapping members **at any time** mid-tournament. | Must |
-| FR-PT-5 | **Score Inheritance on Member Change**: When a team's members are updated, the team ID remains unchanged so the new members automatically inherit all previous round scores, wins, losses, and tie-breaker stats for that team. | Must |
-| FR-PT-6 | **Prevent Duplicate Assignment**: Prevent accidentally assigning the same player to two teams simultaneously (disable already-assigned players or offer a clean swap). | Must |
-| FR-PT-7 | **Post-Change Label Sync**: Renaming a player or team updates display labels immediately across Score Entry and Results. | Must |
+| FR-PT-1 | **Add Player**: Create a player by entering their name (trimmed, non-empty, press `Enter` to add quickly). Warn on duplicate names. | Must |
+| FR-PT-2 | **Edit / Delete Player**: Inline rename a player (auto-saves on blur/`Enter`); delete unassigned players (or confirm unassigning if currently on a team). | Must |
+| FR-PT-3 | **Add / Edit / Delete Teams (Unconstrained Count)**: Add **any number of teams** (`< 6`, `= 6`, or `> 6`). Each team has a name and optional color badge. Prevent deleting a team with recorded match history unless explicitly confirmed. | Must |
+| FR-PT-4 | **Preassign & Swap Team Members**: Assign **2 players per team** via quick dropdown/selector. Allow changing/swapping members **at any time** mid-tournament (auto-saves immediately). | Must |
+| FR-PT-5 | **Score Inheritance on Member Change**: Swapping a team's members keeps `teamId` intact so the new members automatically inherit all prior and future scores, wins, losses, and tie-breaker stats. | Must |
+| FR-PT-6 | **Prevent Duplicate Assignment**: Disable already-assigned players in other teams' dropdowns (or offer clean swap) so one player isn't accidentally on two teams at once. | Must |
+| FR-PT-7 | **Live Label Sync**: Renaming a player or team updates display labels immediately across all round tabs and Results. | Must |
 
 ---
 
-### 3.3 Score Entry Page
+### 3.3 Rounds & Scores Page (Minimal Clicks & Zero Save Button)
 
 | ID | Requirement | Priority |
 | :--- | :--- | :--- |
-| FR-SC-1 | **Manual Round Number Input**: User can enter or pick **any positive integer round number** at any time (e.g., `1`, `2`, `5`, `12`) — no requirement to pre-create rounds sequentially or auto-generate pairings. | Must |
-| FR-SC-2 | **Manual Score Entry Form**: User selects: (1) **Round Number**, (2) **Winning Team** (any team), (3) **Points Won** (`3`, `2`, or `1` quick-tap segmented buttons), and (4) **Losing Team** (any other team — automatically awarded `0` points). | Must |
-| FR-SC-3 | **Validation**: Prevent selecting the same team as both winner and loser. Require a valid positive integer round number and a point value in `{1, 2, 3}`. | Must |
-| FR-SC-4 | **Multiple Matches per Round / Anytime Entry**: Users can log any number of matches under any round number in any order (backfilling past rounds or entering future rounds at any time). | Must |
-| FR-SC-5 | **Recorded Scores History**: List all recorded matches grouped by round number (collapsible, newest or selected round first) with quick filters by **Round Number** and **Team**. | Must |
-| FR-SC-6 | **Edit / Delete Any Score**: Users can edit (round, teams, winner, or points `3/2/1`) or delete any previously recorded match, and Results recalculate immediately. | Must |
-| FR-SC-7 | **Mobile-Friendly Quick Entry**: Large touch buttons for `3 | 2 | 1`, sticky/accessible Submit button, instant confirmation toast, and smart form retention (keeps the last-used Round Number selected after submitting for rapid back-to-back entry). | Must |
-| FR-SC-8 | **Immediate Persistence**: Every create/edit/delete persists directly to Cloud Firestore with optimistic UI and offline queueing. | Must |
+| FR-SC-1 | **Round Tabs**: Display all rounds as clickable tabs (`R1`, `R2`, `R3`, …) with compact completion counts (e.g., `R1 12/15`, checkmark badge when complete), scrollable horizontally on mobile. | Must |
+| FR-SC-2 | **`+ Add Round` Tab Button**: Clicking **`+ Add Round`** creates the next round immediately, switches to its tab, and **prepopulates all unique pairs of teams** ($\frac{N(N-1)}{2}$ matches) in one click. Requires at least 2 teams. | Must |
+| FR-SC-3 | **Jump to Any Round Anytime**: Users can switch freely to any existing round tab (e.g., back to `R1` or forward to `R5`) to enter or update scores at any time. | Must |
+| FR-SC-4 | **Click Winning Team → Pick Score (2 Taps)**: Each match displays two big clickable team buttons side by side (`[ Team A ]  vs  [ Team B ]`). Clicking a team highlights it as selected and opens inline point chips **`3` | `2` | `1`** directly on/under that match. | Must |
+| FR-SC-5 | **Instant Auto-Save (No Save Button)**: Clicking **`3`**, **`2`**, or **`1`** immediately persists the outcome to Cloud Firestore (winner gets chosen points, loser automatically gets **`0`**) and closes the picker. **No Save / Submit button.** | Must |
+| FR-SC-6 | **Fast Edit & Clear**: For a completed match, the winning team shows its point badge (e.g., `+3`) and the losing team shows `0`. Clicking the winning team lets you change `3`/`2`/`1` or tap **`Clear`** to reset to pending; clicking the losing team switches the winner and opens `3`/`2`/`1` — all auto-saved instantly. | Must |
+| FR-SC-7 | **Compact Subtle Filters**: *(Should)* Optional pill filters above the match list: `All`, `Pending`, `Done`, plus a quick team dropdown to highlight/filter only one team's matches in that round. | Should |
+| FR-SC-8 | **New Team After Round Exists**: If a new team is added after rounds were already created, future rounds include it automatically and existing rounds show a subtle one-click `+ Add pairings for [Team]` prompt. | Should |
+| FR-SC-9 | **Delete Empty / Mistaken Round**: Small menu/icon option to delete a round (with confirmation if it contains scored matches). | Could |
+
+#### Interaction Flow (Visual Reference)
+```text
+[ R1 (15/15 ✓) ]  [ R2 (4/15) ]  [ + Add Round ]
+
+┌────────────────────────────────────────────────────┐
+│  [ Team Alpha (Alice & Bob) ]   vs   [ Team Beta ] │  ← Tap winning team
+└────────────────────────────────────────────────────┘
+
+After tapping "Team Alpha":
+┌────────────────────────────────────────────────────┐
+│  [ ★ Team Alpha ]  [ 3 ] [ 2 ] [ 1 ]   vs  Team B  │  ← Tap 3, 2, or 1 (auto-saves!)
+└────────────────────────────────────────────────────┘
+
+After tapping "3" (auto-saved, no Save button):
+┌────────────────────────────────────────────────────┐
+│  [ ✓ Team Alpha  +3 ]           vs   [ Team B  0 ] │  ← Click either side to edit / Clear
+└────────────────────────────────────────────────────┘
+```
 
 ---
 
@@ -103,26 +128,27 @@ A lightweight, **browser- and mobile-friendly** web application for tracking a *
 
 | ID | Requirement | Priority |
 | :--- | :--- | :--- |
-| FR-RS-1 | **Cumulative Leaderboard**: Ranked table (mobile-friendly cards/horizontal scroll) showing Rank, Team Name & Current Player Pair, Matches Played, Wins, Losses, `3pt` / `2pt` / `1pt` Win Counts, and **Total Cumulative Points**. | Must |
+| FR-RS-1 | **Cumulative Leaderboard**: Ranked table (mobile-friendly layout) showing Rank, Team Name & Current Player Pair, Matches Played, Wins, Losses, `3pt` / `2pt` / `1pt` Win Counts, and **Total Cumulative Points**. | Must |
 | FR-RS-2 | **Confirmed Tie-Breaker Ranking**: Sort strictly by: (1) **Total Points** desc → (2) **3-pt wins** desc → (3) **2-pt wins** desc → (4) **Total wins** desc. Teams equal on all four share the same rank. | Must |
-| FR-RS-3 | **Round-by-Round Breakdown**: Matrix showing points earned by each team for every round number that has recorded scores, plus the cumulative total column. | Must |
-| FR-RS-4 | **Real-Time Multi-Device Sync**: Standings update instantaneously across all open browsers/phones via Firestore `onSnapshot` listeners. | Must |
-| FR-RS-5 | **Export Backup**: Download players, teams, matches, and standings as **CSV** or **JSON** for zero-cost backup/sharing. | Should |
-| FR-RS-6 | **Reset Tournament**: Single-tournament reset button protected by an explicit confirmation step (e.g., choose between **Clear all scores (keep players & teams)** vs. **Full reset (clear everything)**). | Must |
+| FR-RS-3 | **Round-by-Round Breakdown**: Matrix showing points earned by each team across `R1`, `R2`, …, `Rn` plus the cumulative total column. | Must |
+| FR-RS-4 | **Real-Time Multi-Device Sync**: Updates live across all open browsers/phones via Firestore `onSnapshot` listeners as soon as any score chip is tapped. | Must |
+| FR-RS-5 | **Export Backup**: Download players, teams, rounds, matches, and standings as **CSV** or **JSON**. | Should |
+| FR-RS-6 | **Reset Tournament**: Single-tournament reset button protected by confirmation modal (choose **Clear all scores (keep players & teams)** vs. **Full reset (clear everything)**). | Must |
 | FR-RS-7 | **Visual Summary**: *(Optional nice-to-have)* Compact bar chart showing cumulative team points. | Could |
 
 ---
 
 ## 4. Non-Functional Requirements
 
-- **Browser & Mobile Friendly**: Responsive layout across desktop (`≥ 1024px` persistent sidebar), tablet, and mobile (`360px+` collapsible drawer sidebar, touch targets `≥ 44px`, no clipped forms or unreadable tables).
-- **Persistence & Durability**: Zero data loss on page refresh, browser close, or redeployment; persisted in Google Cloud Firestore.
-- **Real-Time Sync**: Live updates across multiple devices viewing or editing the tournament simultaneously.
-- **Offline Tolerance**: Firestore IndexedDB persistence enabled so brief Wi-Fi drops do not lose entered scores.
-- **Cost**: Runs completely within Google's **$0/month Spark free tier**.
+- **Minimum Friction**: Adding a round = **1 tap**; scoring a match = **2 taps** (winning team → `3`/`2`/`1`); zero typing during play; no Save buttons anywhere in scoring.
+- **Browser & Mobile Friendly**: Responsive layout across desktop (`≥ 1024px` persistent sidebar), tablet, and mobile (`360px+` collapsible drawer sidebar, scrollable round tabs, touch targets `≥ 44px`).
+- **Persistence & Durability**: Zero data loss on refresh, browser close, or redeployment; persisted immediately in Google Cloud Firestore.
+- **Real-Time Sync**: Live updates across multiple devices viewing or editing simultaneously.
+- **Offline Tolerance**: Firestore IndexedDB persistence enabled so brief Wi-Fi drops queue writes locally and sync automatically when back online.
+- **Cost**: Operates well within Google's **$0/month Spark free tier**.
 - **Access Control Roadmap**:
   - **v1 (Current)**: Open read/write access (no login) for anyone with the app URL, paired with Firestore schema validation rules.
-  - **Phase 2 (Planned)**: Add **Firebase Authentication (Google Sign-In)** with an organizer email allow-list so anyone can view results while only authorized users can write/edit.
+  - **Phase 2 (Planned)**: Add **Firebase Authentication (Google Sign-In)** with an organizer email allow-list so anyone can view results while only authorized users can edit.
 
 ---
 
@@ -141,7 +167,7 @@ All data lives under a single tournament document (`tournaments/default`) for v1
 
 ```text
 tournaments/default
-  ├── name: string                     // e.g. "Card Tournament"
+  ├── name: string                        // e.g. "Card Tournament"
   ├── updatedAt: timestamp
   │
   ├── players/{playerId}
@@ -149,28 +175,33 @@ tournaments/default
   │     ├── createdAt: timestamp
   │     └── updatedAt: timestamp
   │
-  ├── teams/{teamId}                   // Any number of documents (no 6-team limit)
-  │     ├── name: string               // e.g. "Team Alpha"
-  │     ├── color: string              // badge/accent color
-  │     ├── playerIds: string[]        // 0..2 refs to players/{playerId} (editable anytime)
+  ├── teams/{teamId}                      // Any number of teams (no 6-team limit)
+  │     ├── name: string                  // e.g. "Team Alpha"
+  │     ├── color: string                 // badge/accent color
+  │     ├── playerIds: string[]           // 0..2 refs to players/{playerId} (editable anytime)
   │     ├── createdAt: timestamp
   │     └── updatedAt: timestamp
   │
-  └── matches/{matchId}                // Flat subcollection; unlimited matches & round numbers
-        ├── roundNumber: number        // Any positive integer (1, 2, 3, ...)
-        ├── winnerTeamId: string       // Ref to teams/{teamId}
-        ├── loserTeamId: string        // Ref to teams/{teamId}
-        ├── winnerPoints: 1 | 2 | 3    // Losing team always gets 0
+  └── rounds/{roundId}                    // e.g. "1", "2", "3", ... (unlimited)
+        ├── roundNumber: number           // 1, 2, 3, ...
         ├── createdAt: timestamp
-        └── updatedAt: timestamp
+        └── matches/{matchId}             // Deterministic ID: "{minTeamId}__{maxTeamId}"
+              ├── teamAId: string         // Ref to teams/{teamId}
+              ├── teamBId: string         // Ref to teams/{teamId}
+              ├── order: number           // Display order (circle-method spread for readability)
+              ├── winnerTeamId: string | null  // null = pending
+              ├── winnerPoints: 1 | 2 | 3 | null // null = pending; loser always gets 0
+              └── updatedAt: timestamp
 ```
 
 > **Why this schema fits all requirements cleanly:**
-> - **Unconstrained team count**: Add/remove any number of docs in `teams/`.
-> - **No round-robin lock-in & arbitrary round entry**: `matches` is a flat subcollection indexed by `roundNumber`, so any round number and any pair of teams can be logged at any time.
-> - **Automatic score inheritance on member change**: Matches reference `winnerTeamId` / `loserTeamId` (never `playerId`). Swapping players in `teams/{teamId}.playerIds` preserves 100% of that team's historical scores.
-> - **Single source of truth**: Standings, round-by-round totals, and tie-breakers are computed live from `teams`, `players`, and `matches`, so totals never drift out of sync after edits or deletes.
-> - **Future-proof for Phase 2 Auth**: Keeping everything under `tournaments/default/...` makes locking down writes with Google Sign-In later a small change to `firestore.rules`.
+> - **Prepopulated pairs with zero duplicates**: Deterministic `matchId` (`{minTeamId}__{maxTeamId}`) guarantees every pair exists at most once per round and makes simultaneous edits safe.
+> - **Unconstrained team count**: Works identically for 2, 4, 6, 8, or any number of teams.
+> - **Unlimited rounds**: Subcollection `rounds/{roundId}` never approaches Firestore's 1 MiB document size limit.
+> - **Instant 2-tap auto-save**: Tapping `3`/`2`/`1` updates a single match document (`winnerTeamId`, `winnerPoints`, `updatedAt`) with zero batching overhead.
+> - **Automatic score inheritance**: Matches reference `teamAId` / `teamBId` / `winnerTeamId` (never `playerId`). Swapping members in `teams/{teamId}.playerIds` preserves 100% of historical scores automatically.
+> - **Batch round creation**: Clicking `+ Add Round` creates the round doc and all $\binom{N}{2}$ prepopulated matches in a single atomic Firestore `writeBatch`.
+> - **Future-proof for Phase 2 Auth**: Everything under `tournaments/default/**` makes locking down writes with Google Sign-In a small change to `firestore.rules`.
 
 ---
 
@@ -211,8 +242,8 @@ tournaments/default
    - Keep `firebase.json`, `firestore.rules`, and `firestore.indexes.json` in the repo.
 
 3. **Security Rules (`firestore.rules`)**
-   - **v1 (Open Access with Schema Validation)**: Allow read/write under `tournaments/default/**` while validating required fields and ensuring `winnerPoints in [1, 2, 3]` and `winnerTeamId != loserTeamId`.
-   - **Phase 2 (Google Sign-In Upgrade)**: Add Firebase Authentication (Google provider) and change write rules to:
+   - **v1 (Open Access with Schema Validation)**: Allow read/write under `tournaments/default/**` while validating required fields and ensuring `winnerPoints in [1, 2, 3]` (or `null` when pending) and `winnerTeamId in [teamAId, teamBId, null]`.
+   - **Phase 2 (Google Sign-In Upgrade)**: Add Firebase Authentication (Google provider) and update write rules to:
      ```text
      allow read: if true;
      allow write: if request.auth != null && request.auth.token.email in ['admin@example.com'];
@@ -234,9 +265,10 @@ tournaments/default
 
 | Topic | Decision |
 | :--- | :--- |
-| Round-Robin Generation | **No** — manual match entry; players & teams preassigned |
 | Team Count | **Unconstrained** — supports fewer than, equal to, or more than 6 teams |
-| Round & Score Entry | **Ad-hoc anytime** — input any round number and score for any team |
+| Round Creation | **Tab-based** (`R1`, `R2`, …, `+ Add Round`) — 1 tap to add a new round |
+| Match Population | **Auto-prepopulated pairs of teams** ($\frac{N(N-1)}{2}$ matches) when a round tab is added |
+| Score Entry UX | **2 taps, zero Save button** — click winning team → tap `3`, `2`, or `1` → auto-saves immediately (loser gets `0`) |
 | Access Control | **Open access for v1**; Google Sign-In + authorization added in **Phase 2** |
 | Mid-Tournament Member Edits | Team stays the same; **members can change anytime** and **inherit all prior scores** |
 | Tie-Breaker Order | `Total Points → 3-pt wins → 2-pt wins → Total wins` |
@@ -247,12 +279,12 @@ tournaments/default
 
 ## 8. Approval & Implementation Plan
 
-> **Status**: Updated per your feedback — awaiting your final "go ahead" before writing application code.
+> **Status**: Updated per your latest UX feedback — ready to build once you approve.
 
 Once approved, implementation will proceed in order:
 1. Scaffold **React + TypeScript + Vite + Tailwind CSS** project with Firebase config and responsive sidebar shell (desktop sidebar + mobile drawer).
-2. Implement Firestore data layer (`players`, `teams`, `matches`) with real-time `onSnapshot` subscriptions, offline persistence, and `firestore.rules`. (Also include a clear `.env.example` and optional demo/local fallback warning if Firebase env vars aren't configured yet.)
-3. Build **Players & Teams** page (unlimited team creation, player CRUD, member assignment & mid-tournament swapping with automatic score inheritance).
-4. Build **Score Entry** page (any round number + winner + `3/2/1` + loser `0`, fast mobile tap controls, filter/edit/delete match history).
+2. Implement Firestore data layer (`players`, `teams`, `rounds`, `matches`) with real-time `onSnapshot` subscriptions, offline persistence, atomic `writeBatch` round creation, and `firestore.rules` (plus `.env.example` and optional local persistence fallback if Firebase env vars aren't configured yet).
+3. Build **Players & Teams** page (unlimited team creation, player CRUD, quick member assignment & mid-tournament swapping with automatic score inheritance, auto-save edits).
+4. Build **Rounds & Scores** page (round tabs + `+ Add Round`, prepopulated team-pair matches using circle-method ordering for any $N$ teams, click winning team → inline `3`/`2`/`1` auto-save with **no Save button**, edit/clear, subtle status & team filters).
 5. Build **Results** page (cumulative leaderboard with confirmed tie-breaker sorting, round-by-round matrix, CSV/JSON export, and protected Reset options).
-6. Verify responsive layout, TypeScript typecheck, production build, and add Firebase Hosting deployment files (`firebase.json`, `firestore.rules`, setup README).
+6. Verify responsive layout (desktop & mobile), TypeScript typecheck, production build, and include Firebase Hosting deployment config (`firebase.json`, `firestore.rules`, setup `README.md`).
